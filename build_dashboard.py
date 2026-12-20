@@ -23,6 +23,7 @@ LEAGUES = [
         "name": "LaLiga",
         "country": "Spain",
         "file": "pd_standings.json",
+        "matches_file": "pd_matches.json",
         "url": "https://paradox-a.github.io/laliga-tracker/",
         "accent": "#ee8a09",
     },
@@ -62,6 +63,24 @@ LEAGUES = [
 
 TOP_N = 5
 
+def round_in_progress(matches_path, fallback):
+    """Highest matchday with at least half its games played or under way.
+    football-data.org's currentMatchday jumps ahead when a few games are
+    played early (e.g. LaLiga matchday 23 games moved up for the January
+    Supercopa, Dec 2026). Same rule as laliga-tracker/build_site.py."""
+    try:
+        matches = json.load(open(matches_path))["matches"]
+    except (OSError, KeyError, ValueError):
+        return fallback
+    total, started = {}, {}
+    for m in matches:
+        md = m["matchday"]
+        total[md] = total.get(md, 0) + 1
+        if m["status"] in ("FINISHED", "IN_PLAY", "PAUSED"):
+            started[md] = started.get(md, 0) + 1
+    live = [md for md in total if started.get(md, 0) * 2 >= total[md]]
+    return max(live) if live else fallback
+
 def load_table(path):
     data = json.load(open(path))
     if "standings" not in data:
@@ -84,6 +103,8 @@ def load_table(path):
 
 def card_html(league):
     table, matchday, started, stale, season_label = load_table(league["file"])
+    if matchday is not None and league.get("matches_file"):
+        matchday = round_in_progress(league["matches_file"], matchday)
     if table is None:
         return f"""
     <a class="card" href="{league['url']}" style="--accent: {league['accent']};">
